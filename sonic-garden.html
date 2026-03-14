@@ -1,0 +1,906 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sonic Garden</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;1,300&family=DM+Sans:wght@300;400;500&display=swap');
+  * { margin:0; padding:0; box-sizing:border-box; user-select:none; }
+  body {
+    background: #0d1117;
+    overflow: hidden;
+    height: 100vh;
+    cursor: crosshair;
+  }
+  canvas#garden { display:block; width:100%; height:100%; }
+
+  /* Seed palette */
+  .palette {
+    position: fixed;
+    bottom: 28px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 10px;
+    padding: 14px 22px;
+    background: rgba(18, 14, 28, 0.75);
+    backdrop-filter: blur(20px);
+    border-radius: 20px;
+    border: 1px solid rgba(255,255,255,0.06);
+    z-index: 10;
+    align-items: center;
+  }
+  .seed {
+    width: 48px;
+    height: 48px;
+    border-radius: 14px;
+    cursor: pointer;
+    border: 2px solid transparent;
+    transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+  }
+  .seed:hover { transform: translateY(-4px) scale(1.08); }
+  .seed.active { border-color: #fff; box-shadow: 0 0 20px rgba(255,255,255,0.2); transform: translateY(-4px); }
+  .seed-icon { font-size: 22px; line-height: 1; }
+  .seed-label {
+    font-family: 'DM Sans', sans-serif;
+    font-size: 8px;
+    font-weight: 400;
+    color: rgba(255,255,255,0.5);
+    letter-spacing: 0.5px;
+    text-transform: uppercase;
+    margin-top: 3px;
+  }
+  .seed:nth-child(1) { background: rgba(183, 148, 244, 0.2); }
+  .seed:nth-child(2) { background: rgba(110, 210, 180, 0.2); }
+  .seed:nth-child(3) { background: rgba(244, 180, 148, 0.2); }
+  .seed:nth-child(4) { background: rgba(148, 200, 244, 0.2); }
+  .seed:nth-child(5) { background: rgba(244, 220, 148, 0.2); }
+  .seed:nth-child(6) { background: rgba(244, 148, 180, 0.2); }
+
+  .divider {
+    width: 1px;
+    height: 36px;
+    background: rgba(255,255,255,0.08);
+    margin: 0 6px;
+  }
+
+  .tool-btn {
+    width: 40px;
+    height: 40px;
+    border-radius: 12px;
+    background: rgba(255,255,255,0.04);
+    border: 1px solid rgba(255,255,255,0.06);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+    transition: all 0.2s;
+    color: rgba(255,255,255,0.5);
+  }
+  .tool-btn:hover { background: rgba(255,255,255,0.1); color: #fff; transform: translateY(-2px); }
+
+  /* Title overlay */
+  .title {
+    position: fixed;
+    top: 28px;
+    left: 32px;
+    z-index: 10;
+    pointer-events: none;
+  }
+  .title h1 {
+    font-family: 'Cormorant Garamond', serif;
+    font-weight: 300;
+    font-size: 2em;
+    color: rgba(255,255,255,0.15);
+    letter-spacing: 3px;
+  }
+  .title p {
+    font-family: 'DM Sans', sans-serif;
+    font-size: 0.7em;
+    color: rgba(255,255,255,0.08);
+    letter-spacing: 4px;
+    text-transform: uppercase;
+    margin-top: 2px;
+  }
+
+  /* Plant count */
+  .info {
+    position: fixed;
+    top: 28px;
+    right: 32px;
+    z-index: 10;
+    font-family: 'DM Sans', sans-serif;
+    font-size: 0.75em;
+    color: rgba(255,255,255,0.12);
+    letter-spacing: 1px;
+    pointer-events: none;
+  }
+
+  /* Hint */
+  .hint {
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 1.4em;
+    font-style: italic;
+    font-weight: 300;
+    color: rgba(255,255,255,0.08);
+    letter-spacing: 2px;
+    pointer-events: none;
+    transition: opacity 1.5s;
+    z-index: 5;
+  }
+  .hint.hidden { opacity: 0; }
+</style>
+</head>
+<body>
+
+<canvas id="garden"></canvas>
+
+<div class="title">
+  <h1>Sonic Garden</h1>
+  <p>plant sounds, grow music</p>
+</div>
+
+<div class="info" id="info"></div>
+<div class="hint" id="hint">click the soil to plant a seed</div>
+
+<div class="palette">
+  <div class="seed active" onclick="selectSeed(0)" title="Crystal Chime">
+    <div class="seed-icon">&#10047;</div>
+    <div class="seed-label">Chime</div>
+  </div>
+  <div class="seed" onclick="selectSeed(1)" title="Humming Moss">
+    <div class="seed-icon">&#9672;</div>
+    <div class="seed-label">Moss</div>
+  </div>
+  <div class="seed" onclick="selectSeed(2)" title="Petal Pluck">
+    <div class="seed-icon">&#10048;</div>
+    <div class="seed-label">Petal</div>
+  </div>
+  <div class="seed" onclick="selectSeed(3)" title="Bubble Berry">
+    <div class="seed-icon">&#9679;</div>
+    <div class="seed-label">Bubble</div>
+  </div>
+  <div class="seed" onclick="selectSeed(4)" title="Wind Reed">
+    <div class="seed-icon">&#9618;</div>
+    <div class="seed-label">Reed</div>
+  </div>
+  <div class="seed" onclick="selectSeed(5)" title="Echo Fern">
+    <div class="seed-icon">&#10043;</div>
+    <div class="seed-label">Fern</div>
+  </div>
+
+  <div class="divider"></div>
+
+  <div class="tool-btn" onclick="rainOnGarden()" title="Rain (grow all plants)">&#127782;</div>
+  <div class="tool-btn" id="muteBtn" onclick="toggleMute()" title="Mute/Unmute">&#128264;</div>
+  <div class="tool-btn" onclick="clearGarden()" title="Clear garden">&#10005;</div>
+</div>
+
+<script>
+// ── Canvas Setup ───────────────────────────────────────────
+const canvas = document.getElementById('garden');
+const ctx = canvas.getContext('2d');
+let W, H, groundY;
+
+function resize() {
+  W = canvas.width = window.innerWidth * window.devicePixelRatio;
+  H = canvas.height = window.innerHeight * window.devicePixelRatio;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+  W = window.innerWidth;
+  H = window.innerHeight;
+  groundY = H * 0.72;
+}
+resize();
+window.addEventListener('resize', () => { resize(); });
+
+// ── Audio Engine ───────────────────────────────────────────
+let audioCtx = null;
+let masterGain = null;
+let reverbNode = null;
+let reedNoiseBuffer = null;
+
+function initAudio() {
+  if (audioCtx) return;
+  audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  masterGain = audioCtx.createGain();
+  masterGain.gain.value = 0.35;
+
+  // Create reverb
+  const convolver = audioCtx.createConvolver();
+  const rate = audioCtx.sampleRate;
+  const length = rate * 2.5;
+  const impulse = audioCtx.createBuffer(2, length, rate);
+  for (let ch = 0; ch < 2; ch++) {
+    const data = impulse.getChannelData(ch);
+    for (let i = 0; i < length; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / length, 2.2);
+    }
+  }
+  convolver.buffer = impulse;
+
+  const dryGain = audioCtx.createGain();
+  dryGain.gain.value = 0.6;
+  const wetGain = audioCtx.createGain();
+  wetGain.gain.value = 0.4;
+
+  masterGain.connect(dryGain);
+  masterGain.connect(convolver);
+  convolver.connect(wetGain);
+  dryGain.connect(audioCtx.destination);
+  wetGain.connect(audioCtx.destination);
+  reverbNode = convolver;
+
+  // Pre-allocate noise buffer for Reed sounds
+  const noiseBufSize = audioCtx.sampleRate * 1.5;
+  reedNoiseBuffer = audioCtx.createBuffer(1, noiseBufSize, audioCtx.sampleRate);
+  const noiseData = reedNoiseBuffer.getChannelData(0);
+  for (let i = 0; i < noiseBufSize; i++) noiseData[i] = (Math.random() * 2 - 1);
+}
+
+// ── Sound Synthesis per Plant Type ─────────────────────────
+// Musical scales for harmony
+const pentatonic = [0, 2, 4, 7, 9]; // C pentatonic
+const baseFreqs = [261.63, 293.66, 329.63, 392.00, 440.00, 523.25, 587.33, 659.25];
+
+function midiToFreq(note) {
+  return 440 * Math.pow(2, (note - 69) / 12);
+}
+
+function getHarmonicFreqByPosition(xNormalized) {
+  // Map X position (0-1) to pentatonic scale across 2 octaves
+  const totalNotes = 10; // 2 octaves of pentatonic
+  const noteIndex = Math.floor(xNormalized * totalNotes);
+  const octave = Math.floor(noteIndex / 5);
+  const degree = noteIndex % 5;
+  const midiNote = 60 + pentatonic[degree] + octave * 12;
+  return midiToFreq(midiNote);
+}
+
+function playChime(freq, volume) {
+  if (!audioCtx) return;
+  const t = audioCtx.currentTime;
+  const osc = audioCtx.createOscillator();
+  const osc2 = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = 'sine';
+  osc.frequency.value = freq;
+  osc2.type = 'sine';
+  osc2.frequency.value = freq * 2.01; // slight shimmer
+  const g2 = audioCtx.createGain();
+  g2.gain.value = 0.3;
+  gain.gain.setValueAtTime(0, t);
+  gain.gain.linearRampToValueAtTime(volume * 0.15, t + 0.02);
+  gain.gain.exponentialRampToValueAtTime(0.001, t + 1.8);
+  osc.connect(gain);
+  osc2.connect(g2);
+  g2.connect(gain);
+  gain.connect(masterGain);
+  osc.start(t);
+  osc2.start(t);
+  osc.stop(t + 1.8);
+  osc2.stop(t + 1.8);
+}
+
+function playMoss(freq, volume) {
+  if (!audioCtx) return;
+  const t = audioCtx.currentTime;
+  const osc = audioCtx.createOscillator();
+  const lfo = audioCtx.createOscillator();
+  const lfoGain = audioCtx.createGain();
+  const gain = audioCtx.createGain();
+  const filter = audioCtx.createBiquadFilter();
+  osc.type = 'sawtooth';
+  osc.frequency.value = freq * 0.5;
+  lfo.type = 'sine';
+  lfo.frequency.value = 0.3;
+  lfoGain.gain.value = freq * 0.02;
+  lfo.connect(lfoGain);
+  lfoGain.connect(osc.frequency);
+  filter.type = 'lowpass';
+  filter.frequency.value = 400;
+  filter.Q.value = 2;
+  gain.gain.setValueAtTime(0, t);
+  gain.gain.linearRampToValueAtTime(volume * 0.08, t + 0.3);
+  gain.gain.setValueAtTime(volume * 0.08, t + 1.5);
+  gain.gain.exponentialRampToValueAtTime(0.001, t + 3);
+  osc.connect(filter);
+  filter.connect(gain);
+  gain.connect(masterGain);
+  osc.start(t);
+  lfo.start(t);
+  osc.stop(t + 3);
+  lfo.stop(t + 3);
+}
+
+function playPetal(freq, volume) {
+  if (!audioCtx) return;
+  const t = audioCtx.currentTime;
+  // Plucked string using Karplus-Strong-ish approach
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  const filter = audioCtx.createBiquadFilter();
+  osc.type = 'triangle';
+  osc.frequency.value = freq;
+  filter.type = 'lowpass';
+  filter.frequency.setValueAtTime(freq * 4, t);
+  filter.frequency.exponentialRampToValueAtTime(freq * 0.5, t + 0.8);
+  gain.gain.setValueAtTime(volume * 0.18, t);
+  gain.gain.exponentialRampToValueAtTime(0.001, t + 0.9);
+  osc.connect(filter);
+  filter.connect(gain);
+  gain.connect(masterGain);
+  osc.start(t);
+  osc.stop(t + 0.9);
+}
+
+function playBubble(freq, volume) {
+  if (!audioCtx) return;
+  const t = audioCtx.currentTime;
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = 'sine';
+  osc.frequency.setValueAtTime(freq * 0.8, t);
+  osc.frequency.exponentialRampToValueAtTime(freq * 1.5, t + 0.08);
+  osc.frequency.exponentialRampToValueAtTime(freq * 0.6, t + 0.5);
+  gain.gain.setValueAtTime(0, t);
+  gain.gain.linearRampToValueAtTime(volume * 0.12, t + 0.02);
+  gain.gain.exponentialRampToValueAtTime(0.001, t + 0.6);
+  osc.connect(gain);
+  gain.connect(masterGain);
+  osc.start(t);
+  osc.stop(t + 0.6);
+}
+
+function playReed(freq, volume) {
+  if (!audioCtx) return;
+  const t = audioCtx.currentTime;
+  // Breathy noise + pitched tone (reuses pre-allocated buffer)
+  const noise = audioCtx.createBufferSource();
+  noise.buffer = reedNoiseBuffer;
+  const bp = audioCtx.createBiquadFilter();
+  bp.type = 'bandpass';
+  bp.frequency.value = freq;
+  bp.Q.value = 8;
+  const nGain = audioCtx.createGain();
+  nGain.gain.setValueAtTime(0, t);
+  nGain.gain.linearRampToValueAtTime(volume * 0.06, t + 0.2);
+  nGain.gain.setValueAtTime(volume * 0.06, t + 0.8);
+  nGain.gain.exponentialRampToValueAtTime(0.001, t + 1.5);
+  noise.connect(bp);
+  bp.connect(nGain);
+  nGain.connect(masterGain);
+  noise.start(t);
+  noise.stop(t + 1.5);
+}
+
+function playEchoFern(freq, volume) {
+  if (!audioCtx) return;
+  const t = audioCtx.currentTime;
+  // Delayed repeating tone
+  for (let i = 0; i < 4; i++) {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    const delay = i * 0.18;
+    const vol = volume * 0.12 * Math.pow(0.6, i);
+    osc.type = 'sine';
+    osc.frequency.value = freq * (i % 2 === 0 ? 1 : 1.5);
+    gain.gain.setValueAtTime(0, t + delay);
+    gain.gain.linearRampToValueAtTime(vol, t + delay + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + delay + 0.6);
+    osc.connect(gain);
+    gain.connect(masterGain);
+    osc.start(t + delay);
+    osc.stop(t + delay + 0.6);
+  }
+}
+
+const soundFunctions = [playChime, playMoss, playPetal, playBubble, playReed, playEchoFern];
+
+// ── Plant Types & Colors ───────────────────────────────────
+const plantTypes = [
+  { name: 'Crystal Chime', colors: ['#b794f4', '#9f7aea', '#d6bcfa', '#e9d8fd'], rhythm: 3.2 },
+  { name: 'Humming Moss',  colors: ['#6ed2b4', '#4fd1c5', '#81e6d9', '#b2f5ea'], rhythm: 5.5 },
+  { name: 'Petal Pluck',   colors: ['#f4b494', '#fc8181', '#feb2b2', '#fbb6ce'], rhythm: 2.0 },
+  { name: 'Bubble Berry',  colors: ['#94c8f4', '#63b3ed', '#90cdf4', '#bee3f8'], rhythm: 1.8 },
+  { name: 'Wind Reed',     colors: ['#f4dc94', '#ecc94b', '#f6e05e', '#fefcbf'], rhythm: 4.0 },
+  { name: 'Echo Fern',     colors: ['#f494b4', '#f687b3', '#fbb6ce', '#fed7e2'], rhythm: 2.8 },
+];
+
+// ── Plant State ────────────────────────────────────────────
+let plants = [];
+let selectedSeed = 0;
+let time = 0;
+
+class Plant {
+  constructor(x, y, type) {
+    this.x = x;
+    this.y = y;
+    this.type = type;
+    this.growth = 0;       // 0 to 1
+    this.maxGrowth = 1;
+    this.age = 0;
+    this.freq = getHarmonicFreqByPosition(x / W);
+    this.lastSound = -10;
+    this.rhythm = plantTypes[type].rhythm * (0.8 + Math.random() * 0.4);
+    this.phase = Math.random() * Math.PI * 2;
+    this.swayOffset = Math.random() * 100;
+    this.seed = Math.random() * 10000;
+    this.branches = [];
+    this.glowIntensity = 0;
+    this.generateBranches();
+  }
+
+  generateBranches() {
+    const count = 3 + Math.floor(Math.random() * 5);
+    for (let i = 0; i < count; i++) {
+      this.branches.push({
+        angle: -Math.PI / 2 + (Math.random() - 0.5) * 1.2,
+        length: 30 + Math.random() * 60,
+        curve: (Math.random() - 0.5) * 0.8,
+        thickness: 1.5 + Math.random() * 2.5,
+        leafSize: 4 + Math.random() * 12,
+        leafAngle: Math.random() * Math.PI * 2,
+        delay: Math.random() * 0.3,
+        subBranches: Math.random() > 0.5 ? [{
+          angle: (Math.random() - 0.5) * 1.0,
+          length: 15 + Math.random() * 25,
+          leafSize: 3 + Math.random() * 8,
+        }] : []
+      });
+    }
+  }
+
+  update(dt) {
+    this.age += dt;
+    if (this.growth < this.maxGrowth) {
+      this.growth = Math.min(this.maxGrowth, this.growth + dt * 0.12);
+    }
+    // Glow decay
+    this.glowIntensity *= 0.95;
+
+    // Sound trigger
+    if (this.growth > 0.2 && this.age - this.lastSound > this.rhythm) {
+      this.lastSound = this.age;
+      this.glowIntensity = 1;
+      const vol = 0.3 + this.growth * 0.7;
+      soundFunctions[this.type](this.freq, vol);
+    }
+  }
+
+  draw(ctx, t) {
+    const g = this.growth;
+    if (g < 0.01) return;
+    const sway = Math.sin(t * 0.8 + this.swayOffset) * 3 * g;
+    const colors = plantTypes[this.type].colors;
+
+    ctx.save();
+    ctx.translate(this.x + sway, this.y);
+
+    // Glow effect
+    if (this.glowIntensity > 0.05) {
+      const glowR = 30 + g * 50;
+      const grad = ctx.createRadialGradient(0, -g * 40, 0, 0, -g * 40, glowR);
+      grad.addColorStop(0, colors[0] + Math.round(this.glowIntensity * 40).toString(16).padStart(2, '0'));
+      grad.addColorStop(1, colors[0] + '00');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(0, -g * 40, glowR, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Draw based on plant type
+    if (this.type === 0) this.drawCrystal(ctx, t, g, colors);
+    else if (this.type === 1) this.drawMoss(ctx, t, g, colors);
+    else if (this.type === 2) this.drawPetal(ctx, t, g, colors);
+    else if (this.type === 3) this.drawBubble(ctx, t, g, colors);
+    else if (this.type === 4) this.drawReed(ctx, t, g, colors);
+    else if (this.type === 5) this.drawFern(ctx, t, g, colors);
+
+    ctx.restore();
+  }
+
+  drawCrystal(ctx, t, g, colors) {
+    // Tall crystalline structures
+    const h = g * 80;
+    for (let i = 0; i < 5; i++) {
+      const bh = h * (0.4 + i * 0.15) * Math.min(1, g * 2 - i * 0.15);
+      if (bh <= 0) continue;
+      const bx = (i - 2) * 8 * g;
+      const bw = 3 + i % 2 * 2;
+      ctx.fillStyle = colors[i % colors.length];
+      ctx.globalAlpha = 0.6 + this.glowIntensity * 0.4;
+      ctx.beginPath();
+      ctx.moveTo(bx - bw, 0);
+      ctx.lineTo(bx, -bh);
+      ctx.lineTo(bx + bw, 0);
+      ctx.closePath();
+      ctx.fill();
+      // Inner shine
+      ctx.fillStyle = '#fff';
+      ctx.globalAlpha = 0.15 + this.glowIntensity * 0.2;
+      ctx.beginPath();
+      ctx.moveTo(bx - 1, -bh * 0.3);
+      ctx.lineTo(bx, -bh * 0.9);
+      ctx.lineTo(bx + 1, -bh * 0.3);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  drawMoss(ctx, t, g, colors) {
+    // Low spreading organic blobs
+    const spread = g * 45;
+    for (let i = 0; i < 12; i++) {
+      const angle = (i / 12) * Math.PI * 2 + Math.sin(t * 0.5 + i) * 0.1;
+      const r = spread * (0.5 + 0.5 * Math.sin(this.seed + i * 2.1));
+      const bx = Math.cos(angle) * r;
+      const by = Math.sin(angle) * r * 0.3 - g * 8;
+      const br = 6 + g * 8 + Math.sin(t + i) * 2;
+      ctx.fillStyle = colors[i % colors.length];
+      ctx.globalAlpha = 0.35 + this.glowIntensity * 0.3;
+      ctx.beginPath();
+      ctx.arc(bx, by, br, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  drawPetal(ctx, t, g, colors) {
+    // Flower with petals
+    const stemH = g * 65;
+    // Stem
+    ctx.strokeStyle = colors[1];
+    ctx.lineWidth = 2;
+    ctx.globalAlpha = 0.7;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.quadraticCurveTo(Math.sin(t + this.seed) * 5, -stemH * 0.5, 0, -stemH);
+    ctx.stroke();
+    // Petals
+    if (g > 0.3) {
+      const petalCount = 6;
+      const petalSize = g * 16;
+      for (let i = 0; i < petalCount; i++) {
+        const a = (i / petalCount) * Math.PI * 2 + t * 0.2;
+        ctx.fillStyle = colors[i % colors.length];
+        ctx.globalAlpha = 0.5 + this.glowIntensity * 0.4;
+        ctx.save();
+        ctx.translate(0, -stemH);
+        ctx.rotate(a);
+        ctx.beginPath();
+        ctx.ellipse(petalSize * 0.6, 0, petalSize, petalSize * 0.4, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      // Center
+      ctx.fillStyle = '#fff';
+      ctx.globalAlpha = 0.6 + this.glowIntensity * 0.3;
+      ctx.beginPath();
+      ctx.arc(0, -stemH, petalSize * 0.25, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  drawBubble(ctx, t, g, colors) {
+    // Floating bubbles/berries
+    const count = Math.floor(g * 8) + 2;
+    for (let i = 0; i < count; i++) {
+      const bx = Math.sin(this.seed + i * 3.7) * g * 25;
+      const by = -10 - i * g * 10 + Math.sin(t * 0.7 + i * 1.5) * 4;
+      const r = 5 + g * 6 + Math.sin(t * 0.5 + i) * 2;
+      // Bubble
+      ctx.fillStyle = colors[i % colors.length];
+      ctx.globalAlpha = 0.35 + this.glowIntensity * 0.35;
+      ctx.beginPath();
+      ctx.arc(bx, by, r, 0, Math.PI * 2);
+      ctx.fill();
+      // Highlight
+      ctx.fillStyle = '#fff';
+      ctx.globalAlpha = 0.25;
+      ctx.beginPath();
+      ctx.arc(bx - r * 0.25, by - r * 0.3, r * 0.3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    // Thin stems connecting
+    ctx.strokeStyle = colors[0];
+    ctx.lineWidth = 1;
+    ctx.globalAlpha = 0.2;
+    for (let i = 1; i < count; i++) {
+      const bx = Math.sin(this.seed + i * 3.7) * g * 25;
+      const by = -10 - i * g * 10;
+      const px = Math.sin(this.seed + (i-1) * 3.7) * g * 25;
+      const py = -10 - (i-1) * g * 10;
+      ctx.beginPath();
+      ctx.moveTo(px, py);
+      ctx.lineTo(bx, by);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  drawReed(ctx, t, g, colors) {
+    // Tall thin swaying reeds
+    const count = 3 + Math.floor(g * 4);
+    for (let i = 0; i < count; i++) {
+      const bx = (i - count / 2) * 6 * g;
+      const h = g * (50 + i * 12);
+      const sw = Math.sin(t * 0.6 + i * 0.8 + this.seed) * 8 * g;
+      ctx.strokeStyle = colors[i % colors.length];
+      ctx.lineWidth = 1.5 + g;
+      ctx.globalAlpha = 0.5 + this.glowIntensity * 0.4;
+      ctx.beginPath();
+      ctx.moveTo(bx, 0);
+      ctx.quadraticCurveTo(bx + sw, -h * 0.6, bx + sw * 1.3, -h);
+      ctx.stroke();
+      // Tip
+      ctx.fillStyle = colors[(i + 1) % colors.length];
+      ctx.globalAlpha = 0.6 + this.glowIntensity * 0.3;
+      ctx.beginPath();
+      ctx.arc(bx + sw * 1.3, -h, 2.5 + g * 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  drawFern(ctx, t, g, colors) {
+    // Fractal fern-like structure
+    const drawBranch = (x, y, angle, len, depth, maxDepth) => {
+      if (depth > maxDepth || len < 3) return;
+      const ex = x + Math.cos(angle) * len;
+      const ey = y + Math.sin(angle) * len;
+      ctx.strokeStyle = colors[depth % colors.length];
+      ctx.lineWidth = Math.max(0.5, (maxDepth - depth) * 0.8);
+      ctx.globalAlpha = (0.4 + this.glowIntensity * 0.4) * (1 - depth / (maxDepth + 1));
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(ex, ey);
+      ctx.stroke();
+      // Leaf at tip
+      if (depth === maxDepth - 1 || depth === maxDepth) {
+        ctx.fillStyle = colors[(depth + 1) % colors.length];
+        ctx.globalAlpha = 0.4 + this.glowIntensity * 0.3;
+        ctx.beginPath();
+        ctx.arc(ex, ey, 2 + g * 3, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      const sway = Math.sin(t * 0.5 + depth + this.seed) * 0.1;
+      drawBranch(ex, ey, angle - 0.5 + sway, len * 0.65, depth + 1, maxDepth);
+      drawBranch(ex, ey, angle + 0.5 + sway, len * 0.65, depth + 1, maxDepth);
+    };
+    const maxD = Math.floor(2 + g * 4);
+    drawBranch(0, 0, -Math.PI / 2, g * 40, 0, maxD);
+    ctx.globalAlpha = 1;
+  }
+}
+
+// ── Interaction ────────────────────────────────────────────
+function selectSeed(idx) {
+  selectedSeed = idx;
+  document.querySelectorAll('.seed').forEach((el, i) => {
+    el.classList.toggle('active', i === idx);
+  });
+}
+
+canvas.addEventListener('click', (e) => {
+  initAudio();
+  const rect = canvas.getBoundingClientRect();
+  const x = e.clientX - rect.left;
+  const y = e.clientY - rect.top; // fixed: was rect.left before
+
+  // Resume audio context if suspended (e.g. after tab switch)
+  if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+
+  // Only plant on ground area
+  if (y < groundY - 30) return;
+
+  // Plant cap
+  if (plants.length >= 40) return;
+
+  const plant = new Plant(x, y, selectedSeed);
+  // Insert sorted by y for depth ordering
+  let inserted = false;
+  for (let i = 0; i < plants.length; i++) {
+    if (plant.y < plants[i].y) {
+      plants.splice(i, 0, plant);
+      inserted = true;
+      break;
+    }
+  }
+  if (!inserted) plants.push(plant);
+
+  // Hide hint after first plant
+  document.getElementById('hint').classList.add('hidden');
+
+  updateInfo();
+});
+
+// Keyboard shortcuts for seed selection
+document.addEventListener('keydown', (e) => {
+  const num = parseInt(e.key);
+  if (num >= 1 && num <= 6) selectSeed(num - 1);
+  if (e.key === 'r') rainOnGarden();
+  if (e.key === 'c' || e.key === 'Backspace') clearGarden();
+  if (e.key === 'm') toggleMute();
+});
+
+function rainOnGarden() {
+  plants.forEach(p => {
+    p.maxGrowth = Math.min(1, p.maxGrowth + 0.2);
+    p.glowIntensity = 0.7;
+  });
+  // Rain visual
+  triggerRain();
+}
+
+let rainDrops = [];
+function triggerRain() {
+  for (let i = 0; i < 200; i++) {
+    rainDrops.push({
+      x: Math.random() * W,
+      y: -Math.random() * H,
+      speed: 4 + Math.random() * 6,
+      life: 1,
+      length: 8 + Math.random() * 15
+    });
+  }
+}
+
+let isMuted = false;
+function toggleMute() {
+  if (!masterGain) return;
+  isMuted = !isMuted;
+  masterGain.gain.linearRampToValueAtTime(isMuted ? 0 : 0.35, audioCtx.currentTime + 0.05);
+  document.getElementById('muteBtn').innerHTML = isMuted ? '&#128263;' : '&#128264;';
+}
+
+function clearGarden() {
+  plants = [];
+  updateInfo();
+  document.getElementById('hint').classList.remove('hidden');
+}
+
+function updateInfo() {
+  const el = document.getElementById('info');
+  if (plants.length >= 40) {
+    el.textContent = '40 plants (garden full)';
+  } else if (plants.length > 0) {
+    el.textContent = plants.length + ' plants';
+  } else {
+    el.textContent = '';
+  }
+}
+
+// ── Render Loop ────────────────────────────────────────────
+let lastTime = 0;
+
+function drawSky(t) {
+  // Night sky gradient
+  const grad = ctx.createLinearGradient(0, 0, 0, groundY);
+  grad.addColorStop(0, '#0d0f1a');
+  grad.addColorStop(0.5, '#141828');
+  grad.addColorStop(1, '#1a1f35');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, groundY + 20);
+
+  // Stars
+  ctx.fillStyle = '#fff';
+  for (let i = 0; i < 60; i++) {
+    const sx = ((i * 137.5 + 42) % W);
+    const sy = ((i * 89.3 + 17) % (groundY - 40));
+    const twinkle = 0.15 + 0.15 * Math.sin(t * 0.8 + i * 2.3);
+    ctx.globalAlpha = twinkle;
+    ctx.beginPath();
+    ctx.arc(sx, sy, 0.8 + (i % 3) * 0.4, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+
+  // Moon
+  const moonX = W * 0.82;
+  const moonY = H * 0.12;
+  const moonGrad = ctx.createRadialGradient(moonX, moonY, 0, moonX, moonY, 60);
+  moonGrad.addColorStop(0, 'rgba(255, 250, 230, 0.12)');
+  moonGrad.addColorStop(0.5, 'rgba(255, 250, 230, 0.04)');
+  moonGrad.addColorStop(1, 'rgba(255, 250, 230, 0)');
+  ctx.fillStyle = moonGrad;
+  ctx.beginPath();
+  ctx.arc(moonX, moonY, 60, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = 'rgba(255, 250, 230, 0.6)';
+  ctx.beginPath();
+  ctx.arc(moonX, moonY, 16, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawGround(t) {
+  // Ground
+  const groundGrad = ctx.createLinearGradient(0, groundY - 10, 0, H);
+  groundGrad.addColorStop(0, '#1e2130');
+  groundGrad.addColorStop(0.15, '#181b28');
+  groundGrad.addColorStop(1, '#0d0f17');
+  ctx.fillStyle = groundGrad;
+  ctx.fillRect(0, groundY - 10, W, H - groundY + 10);
+
+  // Ground line with subtle texture
+  ctx.strokeStyle = 'rgba(255,255,255,0.04)';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(0, groundY);
+  for (let x = 0; x < W; x += 10) {
+    ctx.lineTo(x, groundY + Math.sin(x * 0.05 + t * 0.3) * 2);
+  }
+  ctx.stroke();
+
+  // Subtle ground particles
+  ctx.fillStyle = 'rgba(167, 139, 250, 0.03)';
+  for (let i = 0; i < 30; i++) {
+    const px = (i * 73 + t * 5) % W;
+    const py = groundY + 5 + (i * 31) % (H - groundY - 20);
+    ctx.beginPath();
+    ctx.arc(px, py, 1, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function drawRainDrops(dt) {
+  if (rainDrops.length === 0) return;
+  ctx.strokeStyle = 'rgba(148, 200, 244, 0.3)';
+  ctx.lineWidth = 1;
+  for (let i = rainDrops.length - 1; i >= 0; i--) {
+    const d = rainDrops[i];
+    ctx.globalAlpha = d.life * 0.4;
+    ctx.beginPath();
+    ctx.moveTo(d.x, d.y);
+    ctx.lineTo(d.x - 0.5, d.y + d.length);
+    ctx.stroke();
+    d.y += d.speed;
+    d.x -= 0.3;
+    d.life -= dt * 0.4;
+    if (d.life <= 0 || d.y > H) {
+      rainDrops.splice(i, 1);
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+function render(timestamp) {
+  requestAnimationFrame(render);
+  const dt = Math.min(0.05, (timestamp - lastTime) / 1000);
+  lastTime = timestamp;
+  time += dt;
+
+  // Clear
+  ctx.clearRect(0, 0, W, H);
+
+  // Scene
+  drawSky(time);
+  drawGround(time);
+
+  // Rain
+  drawRainDrops(dt);
+
+  // Plants (already sorted at insert time)
+  plants.forEach(p => {
+    p.update(dt);
+    p.draw(ctx, time);
+  });
+}
+
+requestAnimationFrame(render);
+</script>
+</body>
+</html>
